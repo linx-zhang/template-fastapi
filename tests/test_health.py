@@ -14,3 +14,14 @@ async def test_database_down(client, monkeypatch):
     monkeypatch.setattr(app.state, "sessions", unavailable)
     assert (await client.get("/health/live")).status_code == 200
     assert (await client.get("/health/ready")).status_code == 503
+
+
+async def test_cache_down(client, monkeypatch):
+    async def unavailable():
+        raise ConnectionError
+
+    from app.main import app
+
+    monkeypatch.setattr(app.state.cache, "ping", unavailable)
+    assert (await client.get("/health/live")).status_code == 200
+    assert (await client.get("/health/ready")).status_code == 503

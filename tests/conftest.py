@@ -1,9 +1,9 @@
 import pytest
 from httpx import ASGITransport, AsyncClient
-from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app.core.config import Settings
-from app.core.database import get_session
+from app.core.database import create_runtime_engine, get_session
 from app.main import app
 
 
@@ -19,7 +19,7 @@ async def client():
 @pytest.fixture
 async def sessions():
     # Service commits release savepoints; the outer transaction never commits test rows.
-    engine = create_async_engine(Settings().database_url)
+    engine = create_runtime_engine(Settings())
     try:
         async with engine.connect() as connection:
             transaction = await connection.begin()

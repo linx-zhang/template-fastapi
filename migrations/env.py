@@ -6,6 +6,7 @@ from sqlalchemy import pool
 from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import create_async_engine
 
+from app.core import models as core_models  # noqa: F401
 from app.core.config import Settings
 from app.core.database import Base
 from app.modules.notes import models  # noqa: F401 - register tables for autogeneration
@@ -20,7 +21,7 @@ if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
 target_metadata = Base.metadata
-database_url = Settings().database_url
+database_url = Settings().migration_database_url
 
 
 def run_migrations_offline() -> None:

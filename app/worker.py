@@ -11,9 +11,7 @@ async def ping(ctx: dict) -> str:
 
 
 class WorkerSettings:
-    redis_settings = RedisSettings.from_dsn(
-        settings.redis_url or f"redis://127.0.0.1:{settings.redis_port}/0"
-    )
+    redis_settings = RedisSettings.from_dsn(settings.queue_url)
     functions = (ping,)
     job_timeout = 30
     max_tries = 3

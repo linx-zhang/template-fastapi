@@ -3,7 +3,7 @@ PORT ?= 8040
 
 setup:
 	python3 scripts/init_env.py
-	docker compose up -d --wait db
+	docker compose up -d --wait db pgbouncer redis
 	uv sync --locked
 	$(MAKE) migrate
 
@@ -14,7 +14,7 @@ dev:
 	uv run uvicorn app.main:app --reload --port $(PORT)
 
 worker:
-	docker compose --profile tasks up -d --wait redis
+	docker compose up -d --wait redis
 	uv run arq app.worker.WorkerSettings
 
 check:
@@ -24,4 +24,4 @@ check:
 	uv run pytest -q
 
 down:
-	docker compose --profile tasks down
+	docker compose down
