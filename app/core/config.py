@@ -7,7 +7,7 @@ from sqlalchemy import URL
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
-        env_file=Path(__file__).resolve().parents[3] / ".env", extra="ignore"
+        env_file=Path(__file__).resolve().parents[2] / ".env", extra="ignore"
     )
     postgres_host: str = "127.0.0.1"
     postgres_port: int = 15432

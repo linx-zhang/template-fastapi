@@ -10,7 +10,6 @@ if target.exists():
     print("Keeping existing .env")
 else:
     data = (root / ".env.example").read_text(encoding="utf-8")
-    for key in ("POSTGRES_PASSWORD", "DJANGO_SECRET_KEY"):
-        data = data.replace(f"{key}=\n", f"{key}={secrets.token_hex(32)}\n")
+    data = data.replace("POSTGRES_PASSWORD=\n", f"POSTGRES_PASSWORD={secrets.token_hex(32)}\n")
     with open(target, "x", encoding="utf-8", opener=lambda p, flags: os.open(p, flags, 0o600)) as f:
         f.write(data)
