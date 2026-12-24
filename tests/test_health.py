@@ -25,3 +25,12 @@ async def test_cache_down(client, monkeypatch):
     monkeypatch.setattr(app.state.cache, "ping", unavailable)
     assert (await client.get("/health/live")).status_code == 200
     assert (await client.get("/health/ready")).status_code == 503
+
+
+async def test_storage_down(client, monkeypatch):
+    def unavailable(*args, **kwargs):
+        raise ConnectionError
+
+    monkeypatch.setattr("app.main.bucket_ready", unavailable)
+    assert (await client.get("/health/live")).status_code == 200
+    assert (await client.get("/health/ready")).status_code == 503

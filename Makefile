@@ -3,9 +3,10 @@ PORT ?= 8040
 
 setup:
 	python3 scripts/init_env.py
-	docker compose up -d --wait db pgbouncer redis
+	docker compose up -d --wait db pgbouncer redis objectstore
 	uv sync --locked
 	$(MAKE) migrate
+	uv run python -m app.bootstrap
 
 migrate:
 	uv run alembic upgrade head

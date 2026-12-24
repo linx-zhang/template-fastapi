@@ -5,6 +5,7 @@ from uuid import uuid4
 
 from asyncpg import PostgresError
 from fastapi import FastAPI, HTTPException, Request
+from fastapi.middleware.cors import CORSMiddleware
 from pythonjsonlogger.json import JsonFormatter
 from redis.asyncio import Redis
 from redis.exceptions import RedisError
@@ -15,6 +16,10 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 from app.core.config import Settings
 from app.core.database import create_runtime_engine
 from app.core.errors import install_error_handlers
+from app.core.openapi import install_openapi
+from app.core.storage import bucket_ready
+from app.modules.accounts.router import router as auth_router
+from app.modules.assets.router import router as assets_router
 from app.modules.notes.router import router as notes_router
 
 logger = logging.getLogger("app")
@@ -30,17 +35,32 @@ async def lifespan(app: FastAPI):
     engine = create_runtime_engine(settings)
     app.state.sessions = async_sessionmaker(engine, expire_on_commit=False)
     app.state.cache = Redis.from_url(settings.redis_cache_url, socket_connect_timeout=3)
+    app.state.sessions_store = Redis.from_url(settings.redis_session_url, socket_connect_timeout=3)
     try:
         yield
     finally:
         logger.removeHandler(handler)
         await app.state.cache.aclose()
+        await app.state.sessions_store.aclose()
         await engine.dispose()
 
 
 app = FastAPI(lifespan=lifespan)
 install_error_handlers(app)
+install_openapi(app)
+app.include_router(auth_router, prefix="/api/v1")
 app.include_router(notes_router, prefix="/api/v1")
+app.include_router(assets_router, prefix="/api/v1")
+
+settings = Settings()
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=settings.cors_origins,
+    allow_credentials=True,
+    allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=["Content-Type", "X-CSRF-Token", "X-Request-ID"],
+    expose_headers=["X-Request-ID"],
+)
 
 
 @app.middleware("http")
@@ -77,4 +97,9 @@ async def ready(request: Request):
             await request.app.state.cache.ping()
     except (RedisError, OSError, TimeoutError) as exc:
         raise HTTPException(status_code=503, detail="Cache unavailable") from exc
+    try:
+        async with asyncio.timeout(3):
+            await asyncio.to_thread(bucket_ready, Settings())
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail="Storage unavailable") from exc
     return {"status": "ready"}

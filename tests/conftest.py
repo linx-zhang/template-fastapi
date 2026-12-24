@@ -5,6 +5,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 from app.core.config import Settings
 from app.core.database import create_runtime_engine, get_session
 from app.main import app
+from app.modules.accounts.services import create_user
 
 
 @pytest.fixture
@@ -39,3 +40,24 @@ async def sessions():
                 await transaction.rollback()
     finally:
         await engine.dispose()
+
+
+async def login(client: AsyncClient, username: str, password: str) -> str:
+    csrf = await client.get("/api/v1/auth/csrf")
+    token = csrf.json()["csrf_token"]
+    response = await client.post(
+        "/api/v1/auth/login",
+        json={"username": username, "password": password},
+        headers={"X-CSRF-Token": token},
+    )
+    assert response.status_code == 200
+    return token
+
+
+@pytest.fixture
+async def auth_client(client, sessions):
+    async with sessions() as session:
+        await create_user(session, "linx", "correct-horse")
+    token = await login(client, "linx", "correct-horse")
+    client.headers["X-CSRF-Token"] = token
+    return client
