@@ -1,0 +1,5 @@
+services:
+  objectstore:
+    ports: !override
+      - "0.0.0.0:19100:9000"
+      - "127.0.0.1:19101:9001"

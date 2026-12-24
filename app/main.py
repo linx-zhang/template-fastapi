@@ -3,6 +3,8 @@ import logging
 from contextlib import asynccontextmanager
 from uuid import uuid4
 
+from arq import create_pool
+from arq.connections import RedisSettings
 from asyncpg import PostgresError
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -16,6 +18,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 from app.core.config import Settings
 from app.core.database import create_runtime_engine
 from app.core.errors import install_error_handlers
+from app.core.http import OutboundHttp
 from app.core.openapi import install_openapi
 from app.core.storage import bucket_ready
 from app.modules.accounts.router import router as auth_router
@@ -36,10 +39,14 @@ async def lifespan(app: FastAPI):
     app.state.sessions = async_sessionmaker(engine, expire_on_commit=False)
     app.state.cache = Redis.from_url(settings.redis_cache_url, socket_connect_timeout=3)
     app.state.sessions_store = Redis.from_url(settings.redis_session_url, socket_connect_timeout=3)
+    app.state.http = OutboundHttp(settings)
+    app.state.queue = await create_pool(RedisSettings.from_dsn(settings.queue_url))
     try:
         yield
     finally:
         logger.removeHandler(handler)
+        await app.state.queue.aclose()
+        await app.state.http.aclose()
         await app.state.cache.aclose()
         await app.state.sessions_store.aclose()
         await engine.dispose()
@@ -97,6 +104,11 @@ async def ready(request: Request):
             await request.app.state.cache.ping()
     except (RedisError, OSError, TimeoutError) as exc:
         raise HTTPException(status_code=503, detail="Cache unavailable") from exc
+    try:
+        async with asyncio.timeout(3):
+            await request.app.state.queue.ping()
+    except (RedisError, OSError, TimeoutError) as exc:
+        raise HTTPException(status_code=503, detail="Queue unavailable") from exc
     try:
         async with asyncio.timeout(3):
             await asyncio.to_thread(bucket_ready, Settings())

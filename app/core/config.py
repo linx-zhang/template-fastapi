@@ -37,6 +37,7 @@ class Settings(BaseSettings):
     storage_allowed_content_types: str = (
         "image/jpeg,image/png,image/webp,image/gif,application/pdf,text/plain"
     )
+    http_timeout_seconds: float = 10.0
 
     def _database_url(self, port: int) -> URL:
         return URL.create(

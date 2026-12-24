@@ -23,10 +23,12 @@ make dev
 
 ## 应用结构
 
-- `app/main.py` 负责组装、请求 ID、CORS、日志和生命周期；`app/core/` 管理配置、会话、错误响应、OpenAPI 和 S3 客户端。
+- `app/main.py` 负责组装、请求 ID、CORS、日志和生命周期；`app/core/` 管理配置、会话、错误响应、OpenAPI、S3 客户端、对外 HTTP 客户端和任务状态。
 - `app/modules/accounts/` 提供登录、当前用户和用户创建命令。
 - `app/modules/notes/` 演示需登录的单表 list/create/get/patch/delete。`slug` 只在未删除行中唯一。列表返回 `{items,total,limit,offset}`，删除成功返回 204。错误响应保留 HTTP 状态码，并返回 `code`、`message`、`request_id`；校验失败另附 `errors`。
-- `app/modules/assets/` 用数据库记录对象元数据和配额。客户端先申请上传，再直传 S3，最后调用 complete。服务端用 HEAD 核对大小和类型后才把状态改为 `uploaded`。
+- `app/modules/assets/` 用数据库记录对象元数据和配额。客户端先申请上传，再直传 S3，最后调用 complete。服务端用 HEAD 核对大小和类型后才把状态改为 `uploaded`。业务模块通过 `mark_attached` / `release_attachment` 挂接或释放文件；仍处于 `attached` 的对象不能直接删除。
+- 调用外部 HTTP 服务时使用 `request.app.state.http`，不要在业务代码里临时创建客户端。超时由 `HTTP_TIMEOUT_SECONDS` 控制，默认 10 秒。超时和连不上分别对应 `OutboundTimeout`、`OutboundUnavailable`。
+- 数据提交成功后，用 `request.app.state.queue.enqueue_job()` 入队。后台任务把业务行状态写成 `queued`、`running`、`succeeded` 或 `failed`，并用 `app.core.jobs.is_active()` 判断是否仍在进行。服务端读取对象字节时使用 `storage.get_object_bytes()`。
 - `app/worker.py` 是 arq 入口，已注册 `ping` 和存储清理任务。新任务放在所属模块的 `tasks.py` 并显式注册。
 - 新模型在 `migrations/env.py` 注册。用 `uv run alembic revision --autogenerate -m 描述` 生成迁移，审阅后执行 `make migrate`。
 

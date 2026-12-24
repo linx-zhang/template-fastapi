@@ -125,5 +125,8 @@ async def download_url(asset_id: UUID, session: Session, user: CurrentUser):
 @router.delete("/{asset_id}", status_code=204)
 async def delete_asset(asset_id: UUID, session: Session, user: CurrentUser):
     asset = await _asset_or_404(session, user, asset_id)
-    await services.delete_asset(session, asset)
+    try:
+        await services.delete_asset(session, asset)
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
     return Response(status_code=204)

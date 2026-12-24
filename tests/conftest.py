@@ -1,3 +1,5 @@
+from uuid import uuid4
+
 import pytest
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy.ext.asyncio import async_sessionmaker
@@ -56,8 +58,10 @@ async def login(client: AsyncClient, username: str, password: str) -> str:
 
 @pytest.fixture
 async def auth_client(client, sessions):
+    username = f"user-{uuid4().hex[:10]}"
     async with sessions() as session:
-        await create_user(session, "linx", "correct-horse")
-    token = await login(client, "linx", "correct-horse")
+        user = await create_user(session, username, "correct-horse")
+    token = await login(client, username, "correct-horse")
     client.headers["X-CSRF-Token"] = token
+    client.user_id = user.id
     return client

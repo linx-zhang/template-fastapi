@@ -146,6 +146,11 @@ def head_object(settings: Settings, key: str) -> dict:
     return internal_client(settings).head_object(Bucket=settings.s3_bucket, Key=key)
 
 
+def get_object_bytes(settings: Settings, key: str) -> bytes:
+    response = internal_client(settings).get_object(Bucket=settings.s3_bucket, Key=key)
+    return response["Body"].read()
+
+
 def presign_get(settings: Settings, key: str, filename: str) -> str:
     return public_client(settings).generate_presigned_url(
         "get_object",

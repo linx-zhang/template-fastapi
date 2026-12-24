@@ -1,4 +1,9 @@
+from uuid import UUID
+
 import httpx
+
+from app.modules.accounts.models import User
+from app.modules.assets.services import get_asset, mark_attached
 
 
 async def test_presigned_upload_updates_usage(auth_client, sessions):
@@ -36,13 +41,33 @@ async def test_presigned_upload_updates_usage(auth_client, sessions):
     assert after.json()["used_bytes"] == usage.json()["used_bytes"] - len(body)
 
 
-async def test_quota_rejects_oversized_reservation(auth_client, sessions):
-    from sqlalchemy import select
-
-    from app.modules.accounts.models import User
+async def test_attached_asset_cannot_be_deleted(auth_client, sessions):
+    body = b"keep me"
+    created = await auth_client.post(
+        "/api/v1/assets",
+        json={"filename": "keep.txt", "content_type": "text/plain", "size": len(body)},
+    )
+    plan = created.json()
+    async with httpx.AsyncClient() as storage:
+        uploaded = await storage.put(
+            plan["upload_url"], content=body, headers=plan["headers"], timeout=10
+        )
+    assert uploaded.status_code in {200, 204}
+    completed = await auth_client.post(f"/api/v1/assets/{plan['asset']['id']}/complete")
+    assert completed.status_code == 200
 
     async with sessions() as session:
-        user = await session.scalar(select(User).where(User.username == "linx"))
+        asset = await get_asset(session, auth_client.user_id, UUID(plan["asset"]["id"]))
+        await mark_attached(session, asset)
+
+    blocked = await auth_client.delete(f"/api/v1/assets/{plan['asset']['id']}")
+    assert blocked.status_code == 409
+    assert blocked.json()["code"] == "conflict"
+
+
+async def test_quota_rejects_oversized_reservation(auth_client, sessions):
+    async with sessions() as session:
+        user = await session.get(User, auth_client.user_id)
         user.storage_quota_bytes = 4
         await session.commit()
 

@@ -137,7 +137,26 @@ async def abandon(session: AsyncSession, asset: Asset) -> None:
     await session.commit()
 
 
+async def mark_attached(session: AsyncSession, asset: Asset) -> Asset:
+    if asset.status not in {"uploaded", "attached"}:
+        raise ValueError("asset is not uploaded")
+    asset.status = "attached"
+    await session.commit()
+    await session.refresh(asset)
+    return asset
+
+
+async def release_attachment(session: AsyncSession, asset: Asset) -> Asset:
+    if asset.status == "attached":
+        asset.status = "uploaded"
+        await session.commit()
+        await session.refresh(asset)
+    return asset
+
+
 async def delete_asset(session: AsyncSession, asset: Asset) -> None:
+    if asset.status == "attached":
+        raise ValueError("asset is attached")
     await abandon(session, asset)
 
 

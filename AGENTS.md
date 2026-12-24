@@ -21,7 +21,9 @@
 - **鉴权**：浏览器会话使用 HttpOnly cookie，会话数据放在 Redis。写请求校验 CSRF。不要把会话或令牌放进 `localStorage`。CORS 只允许 `CORS_ALLOWED_ORIGINS` 中的明确来源，并开启凭证。
 - **业务模块**：`app/modules/<feature>/` 按业务划分。`router.py` 处理 HTTP、鉴权依赖和状态码，`schemas.py` 定义 Pydantic 输入输出，`services.py` 承载用例与事务，`models.py` 定义持久化模型。单表资源固定提供 list/create/get/patch/delete：列表分页且 `limit` 上限 100，PATCH 只用 `exclude_unset=True`，删除成功返回 204。业务表默认带 `created_at`、`updated_at`、`deleted_at`。软删除表上的唯一字段使用 `WHERE deleted_at IS NULL` 的部分唯一索引。复杂查询再抽到 `queries.py`，不预建通用 CRUD 基类。
 - **错误响应**：HTTP 状态码保持语义。仅错误响应返回 `code`、`message`、`request_id`；校验失败另附 `errors` 字段映射。成功响应直接返回资源或分页对象。OpenAPI 使用同一套 `ErrorResponse`。
-- **对象存储**：文件直传 S3 兼容服务，应用不转发文件字节。数据库保存对象键、所有者、大小、类型、状态和配额占用。上传先占配额，complete 时用 HEAD 核对后再标记完成。清理任务删除过期未完成上传。
+- **对象存储**：文件直传 S3 兼容服务，应用不转发文件字节。数据库保存对象键、所有者、大小、类型、状态和配额占用。上传先占配额，complete 时用 HEAD 核对后再标记完成。业务模块通过 `mark_attached` / `release_attachment` 挂接文件；`attached` 对象不能直接删除。清理任务删除过期未完成上传。
+- **对外 HTTP**：进程内共用 `app.core.http.OutboundHttp`。Web 生命周期创建并关闭 `app.state.http`，worker 按任务自行创建和关闭。设置超时，不跟随重定向。业务代码不要临时创建 `httpx.AsyncClient`。
+- **任务状态**：Web 生命周期创建并关闭 `app.state.queue`。提交成功后再入队。业务行记录 `queued`、`running`、`succeeded`、`failed`；进行中用 `app.core.jobs.is_active()` 判断。worker 读取对象内容时使用 `storage.get_object_bytes()`。
 - **依赖方向**：HTTP 和任务入口都调用服务层。服务层不依赖 `Request`、`Depends`、`HTTPException` 或 arq 上下文。跨模块通过公开用例协作，不直接修改其他模块的表。
 - **持久化**：SQLAlchemy 2 异步接口 + asyncpg，Alembic 负责迁移。运行时经 PgBouncer，使用 `NullPool`，并关闭 asyncpg/SQLAlchemy prepared statement cache。Alembic 直连 PostgreSQL。每个请求或任务独享 `AsyncSession`，并发协程不共享会话。事务由用例统一提交或回滚，不在查询函数中提交。
 - **缓存**：使用 `redis.asyncio`，默认 `CACHE_URL` 指向 Redis database 1。arq 队列使用 database 0。缓存不是业务数据的唯一来源。
